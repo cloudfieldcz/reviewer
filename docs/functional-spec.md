@@ -33,6 +33,7 @@ public HTTPS can be reviewed the moment an admin adds its URL.
 | **Owner** | A person who may decide a project's comments — approve, reject, export — without being an admin anywhere else. Owners are picked per project from people who have signed in at least once. |
 | **Comment mode** | Review screen state where clicks create comments instead of following links. |
 | **Browse mode** | The opposite: the site behaves normally, so the reviewer can navigate to the page they want to comment on. |
+| **Present mode** | Browse mode without the review layer: no sidebar, markers or mode chip, so the site can be shown in a meeting. |
 
 ## Roles and permissions
 
@@ -80,12 +81,14 @@ Deliberate choices here:
 
 1. Sign in (Entra ID, no separate account) → the project list.
 2. Pick a project → the review screen opens on the project's home page in browse mode, with a card
-   explaining the two modes. The card returns on every visit until the reviewer ticks *Got it, don't show this
+   explaining the three modes. The card returns on every visit until the reviewer ticks *Got it, don't show this
    again*; the **?** button in the toolbar brings it back (unticking the box makes it return again).
 3. Navigate to the page to review, switch to comment mode (**C** or the toolbar switch).
 4. Hover an element; it gets an outline and a `+` button. Click it, type the comment, save.
 5. Switch back to browse mode, navigate to another page, switch again and keep commenting.
-6. Own comments can be edited or deleted from the sidebar while they are still open. A rejected
+6. To show the site in a meeting, switch to present mode: the comments step aside and the page takes
+   the whole width. Browse mode brings them back where they were.
+7. Own comments can be edited or deleted from the sidebar while they are still open. A rejected
    comment turns up under *Mine* with the *Rejected* chip lit, usually with a reply saying why.
 
 ### Owner
@@ -117,7 +120,7 @@ and orphaned comments about a site nobody reviews any more are noise.
 
 ```
 ┌──────────────────────────────────────────────┬──────────────┐
-│ [◱] name  ‹ › ↻  /contact  ↗  [Browse|Comment]│  Comments    │
+│ [◱] name ‹›↻ /contact [Present|Browse|Comment]│  Comments    │
 ├──────────────────────────────────────────────┤  All | Mine  │
 │                                              │              │
 │   <iframe src="/p/{id}/contact">             │  ① Heading…  │
@@ -141,11 +144,18 @@ on arrival reads as broken. Holding **⌥ (Alt)** sends a single click
 to the page instead of creating a comment — enough to accept a cookie banner or open a menu without
 leaving comment mode; the hover highlight hides while the key is down.
 
-**The mode is never in doubt.** It is a two-option switch in the toolbar, so the label can never be
+**The mode is never in doubt.** It is a three-option switch in the toolbar, so the label can never be
 read as an action, and it is stated three more ways at once: the reviewed page is framed in the
 accent colour while comment mode is armed, the cursor over the page turns into a crosshair, and a
 chip under the page names the current mode (it spells out what clicking does for a few seconds after
-every switch, and while ⌥ is held). **C** toggles the mode from anywhere, including inside the page.
+every switch, and while ⌥ is held). **C** turns comment mode on and off from anywhere, including
+inside the page; from present mode it goes straight to comment mode.
+
+**Present mode is for showing, not reviewing.** Clicks work as in browse mode, but the sidebar, the
+markers and the mode chip are gone and the page takes the sidebar's width too, so an audience sees
+the site as it really looks. Nothing is lost: the comments still load in the background, the
+sidebar keeps its scroll position, and switching back to browse or comment mode shows everything
+again. The mode is not remembered; the review screen always opens in browse mode.
 
 **Markers.** Every comment whose element was found gets a numbered circle next to it. Numbers follow
 the element's position on the page, not the order comments were written, so they read top to bottom

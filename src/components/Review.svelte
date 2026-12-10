@@ -49,8 +49,13 @@
   let comments = $state<CommentDto[]>([]);
   let resolved = $state<Record<number, { method: ResolveMethod } | null>>({});
   let filter = $state<'all' | 'mine'>('all');
-  /** Browse is the default: the page behaves normally until the reviewer asks to comment (button or C). */
-  let commentMode = $state(false);
+  /**
+   * Browse is the default: the page behaves normally until the reviewer asks to comment (button or C).
+   * Present shows the site alone – no sidebar, markers or mode chip – for showing it in a meeting.
+   */
+  let mode = $state<'present' | 'browse' | 'comment'>('browse');
+  const commentMode = $derived(mode === 'comment');
+  const presenting = $derived(mode === 'present');
   /** ⌥ held: clicks fall through to the page, so the mode indicator has to say so too. */
   let altActive = $state(false);
   let hintOpen = $state(true);
@@ -143,13 +148,15 @@
   }
 
   // ---- mode -----------------------------------------------------------------
-  function setMode(on: boolean) {
-    if (commentMode === on) return;
-    commentMode = on;
-    if (!on) cancelDraft();
-    else overlay?.setHover(null);
+  function setMode(next: typeof mode) {
+    if (mode === next) return;
+    mode = next;
+    if (next === 'comment') overlay?.setHover(null);
+    else cancelDraft();
     flashHint();
   }
+  /** C turns commenting on and off; from Present it starts commenting. */
+  const toggleComment = () => setMode(commentMode ? 'browse' : 'comment');
 
   function setDevice(d: Viewport) {
     if (device === d || (d === 'phone' && !project.phoneView)) return;
@@ -285,7 +292,7 @@
       if (e.key === 'Escape') cancelDraft();
       if ((e.key === 'c' || e.key === 'C') && !isTyping(e.target) && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
-        setMode(!commentMode);
+        toggleComment();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => (altActive = e.altKey);
@@ -439,7 +446,7 @@
 
   function paintMarkers() {
     overlay?.setMarkers(
-      visible
+      (presenting ? [] : visible)
         .filter((c) => elements.has(c.id))
         .map((c) => ({
           id: c.id,
@@ -452,9 +459,10 @@
     );
   }
   $effect(() => {
-    // re-paint when filter/active/comments change
+    // re-paint when filter/active/comments/mode change
     void visible;
     void activeId;
+    void presenting;
     paintMarkers();
   });
 
@@ -742,7 +750,7 @@
     }
     if ((e.key === 'c' || e.key === 'C') && !isTyping(e.target) && !e.metaKey && !e.ctrlKey && !draft) {
       e.preventDefault();
-      setMode(!commentMode);
+      toggleComment();
     }
   }
   const onKeyup = (e: KeyboardEvent) => (altActive = e.altKey);
@@ -793,6 +801,14 @@
   <svg viewBox="0 0 16 16" class={cls} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <rect x="4.3" y="1.6" width="7.4" height="12.8" rx="1.8" />
     <path d="M7 3.3h2" />
+  </svg>
+{/snippet}
+
+{#snippet iconPresent(cls: string)}
+  <svg viewBox="0 0 16 16" class={cls} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="1.8" y="2.3" width="12.4" height="8.6" rx="1.2" />
+    <path d="M8 10.9v2.6M5.5 13.5h5" />
+    <path d="M6.9 5.1v3.4l2.8-1.7Z" />
   </svg>
 {/snippet}
 
@@ -866,12 +882,21 @@
 
     <span class="mx-1 h-6 w-px bg-white/10"></span>
 
-    <!-- Mode: both options are always on screen, so the label can never be read as an action. -->
+    <!-- Mode: every option is always on screen, so a label can never be read as an action. -->
     <div class="chrome-seg" role="group" aria-label={t('toolbar.mode')}>
       <button
-        class={['chrome-seg-item', !commentMode && 'bg-white text-gray-900 hover:text-gray-900']}
-        onclick={() => setMode(false)}
-        aria-pressed={!commentMode}
+        class={['chrome-seg-item', presenting && 'bg-white text-gray-900 hover:text-gray-900']}
+        onclick={() => setMode('present')}
+        aria-pressed={presenting}
+        title={t('toolbar.presentTitle')}
+      >
+        {@render iconPresent('h-3.5 w-3.5')}
+        {t('toolbar.present')}
+      </button>
+      <button
+        class={['chrome-seg-item', mode === 'browse' && 'bg-white text-gray-900 hover:text-gray-900']}
+        onclick={() => setMode('browse')}
+        aria-pressed={mode === 'browse'}
         title={t('toolbar.browseTitle')}
       >
         {@render iconCursor('h-3.5 w-3.5')}
@@ -879,7 +904,7 @@
       </button>
       <button
         class={['chrome-seg-item', commentMode && 'bg-brand text-white hover:text-white']}
-        onclick={() => setMode(true)}
+        onclick={() => setMode('comment')}
         aria-pressed={commentMode}
         title={t('toolbar.commentTitle')}
       >
@@ -932,7 +957,7 @@
         </div>
       </div>
 
-      <div class="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3">
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3" hidden={presenting}>
         <div
           class={[
             'flex max-w-full items-center gap-2 rounded-full py-1.5 pl-3 pr-3.5 text-xs shadow-pop backdrop-blur transition-all duration-200',
@@ -961,6 +986,14 @@
             <h2 class="text-lg font-semibold tracking-tight">{t('intro.title')}</h2>
             <p class="mt-1 text-sm text-gray-600">{t('intro.lead')}</p>
             <ul class="mt-5 space-y-3">
+              <li class="flex gap-3 rounded-lg border border-gray-200 p-3">
+                <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-200 text-gray-700">
+                  {@render iconPresent('h-4 w-4')}
+                </span>
+                <span class="text-sm">
+                  <span class="font-semibold">{t('intro.presentName')}</span> {t('intro.presentText')}
+                </span>
+              </li>
               <li class="flex gap-3 rounded-lg border border-gray-200 p-3">
                 <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-200 text-gray-700">
                   {@render iconCursor('h-4 w-4')}
@@ -994,8 +1027,8 @@
       {/if}
     </div>
 
-    <!-- sidebar -->
-    <aside class="flex w-96 shrink-0 flex-col border-l border-gray-200 bg-gray-50" bind:this={sidebarEl}>
+    <!-- sidebar: hidden, not removed, in Present, so the comment list keeps its scroll position -->
+    <aside class="flex w-96 shrink-0 flex-col border-l border-gray-200 bg-gray-50" bind:this={sidebarEl} hidden={presenting}>
       <div class="border-b border-gray-200 bg-white px-3 py-2.5">
         <div class="flex items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-1.5">

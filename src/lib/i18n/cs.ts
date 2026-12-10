@@ -2,9 +2,9 @@ import type { Messages } from './index';
 
 /**
  * Czech texts of the review screen. Typed against `en.ts`: a missing key fails `npm run check`.
- * Glossary: Komentář, Komentování (comment mode), Prohlížení (browse mode), Obnovit stav, Otevřené /
- * Schválené / Zamítnuté (chips), otevřený / schválený / zamítnutý (one comment), Odpovědět, Nahraný web,
- * Zobrazení (viewport), Počítač (desktop), Moje, Vše. Czech quotes „…“.
+ * Glossary: Komentář, Komentování (comment mode), Prohlížení (browse mode), Prezentace (present mode),
+ * Obnovit stav, Otevřené / Schválené / Zamítnuté (chips), otevřený / schválený / zamítnutý (one comment),
+ * Odpovědět, Nahraný web, Zobrazení (viewport), Počítač (desktop), Moje, Vše. Czech quotes „…“.
  */
 export const cs: Messages = {
   // ---- page ----
@@ -27,7 +27,9 @@ export const cs: Messages = {
   'toolbar.desktopTitle': 'Počítač – stránka vyplní okno',
   'toolbar.phone': 'iPhone 15',
   'toolbar.phoneTitle': 'iPhone 15 – zobrazení 393 × 852 px',
-  'toolbar.mode': 'Režim klikání',
+  'toolbar.mode': 'Režim',
+  'toolbar.present': 'Prezentace',
+  'toolbar.presentTitle': 'Prezentace – jen web, bez komentářů a značek',
   'toolbar.browse': 'Prohlížení',
   'toolbar.browseTitle': 'Prohlížení (C) – klikání funguje jako na skutečném webu',
   'toolbar.comment': 'Komentování',
@@ -42,15 +44,17 @@ export const cs: Messages = {
   'hint.browse': 'Klikání funguje jako na skutečném webu · klávesou C začnete komentovat',
 
   // ---- intro card ----
-  'intro.title': 'Dva způsoby klikání',
-  'intro.lead': 'Web níže je živý. Začínáte v režimu Prohlížení; režim určuje, co kliknutí udělá.',
+  'intro.title': 'Tři režimy',
+  'intro.lead': 'Web níže je živý. Začínáte v režimu Prohlížení; režim určuje, co vidíte a co kliknutí udělá.',
+  'intro.presentName': 'Prezentace',
+  'intro.presentText': '– jen web, bez komentářů a značek, třeba pro ukázku na schůzce. Klikání funguje jako na skutečném webu.',
   'intro.browseName': 'Prohlížení',
   'intro.browseText': '– web se chová jako obvykle, takže se dostanete na stránku, kterou chcete komentovat. Komentáře zůstávají vidět.',
   'intro.commentName': 'Komentování',
   'intro.commentText': '– prvek pod myší se zvýrazní, kliknutím na něj otevřete nový komentář. Podržením',
   'intro.commentTextAfter': 'jednou kliknete přímo do stránky (lišta cookies, nabídky).',
-  'intro.switch': 'Přepnete přepínačem nahoře nebo klávesou',
-  'intro.switchAfter': '.',
+  'intro.switch': 'Přepnete přepínačem nahoře; klávesa',
+  'intro.switchAfter': ' zapíná a vypíná komentování.',
   'intro.mute': 'Rozumím, příště nezobrazovat',
   'intro.start': 'Začít',
 
