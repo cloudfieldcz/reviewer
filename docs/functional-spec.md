@@ -155,7 +155,9 @@ inside the page; from present mode it goes straight to comment mode.
 markers and the mode chip are gone and the page takes the sidebar's width too, so an audience sees
 the site as it really looks. Nothing is lost: the comments still load in the background, the
 sidebar keeps its scroll position, and switching back to browse or comment mode shows everything
-again. The mode is not remembered; the review screen always opens in browse mode.
+again. An unsent reply or edit waits in the hidden sidebar: Escape and ⌘/Ctrl+Enter neither close
+nor send it while nobody can see it. The mode is not remembered; the review screen always opens in
+browse mode.
 
 **Markers.** Every comment whose element was found gets a numbered circle next to it. Numbers follow
 the element's position on the page, not the order comments were written, so they read top to bottom

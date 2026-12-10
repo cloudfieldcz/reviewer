@@ -735,14 +735,17 @@
 
   function onKeydown(e: KeyboardEvent) {
     altActive = e.altKey;
+    // Present hides the composers with the sidebar: no key may drop or send what nobody sees.
+    const composersOnScreen = !presenting;
     if (e.key === 'Escape') {
       if (intro) dismissIntro();
+      else if (!composersOnScreen) return;
       else if (editingReply) editingReply = null;
       else if (replying) replying = null;
       else if (editing) editing = null;
       else cancelDraft();
     }
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && composersOnScreen) {
       if (draft) saveDraft();
       else if (editingReply) saveReplyEdit();
       else if (replying) saveReply();
