@@ -31,7 +31,9 @@ export const en = {
   'toolbar.desktopTitle': 'Desktop – the page fills the window',
   'toolbar.phone': 'iPhone 15',
   'toolbar.phoneTitle': 'iPhone 15 – 393 × 852 px viewport',
-  'toolbar.mode': 'Interaction mode',
+  'toolbar.mode': 'Mode',
+  'toolbar.present': 'Present',
+  'toolbar.presentTitle': 'Present – the site alone, without comments or markers',
   'toolbar.browse': 'Browse',
   'toolbar.browseTitle': 'Browse mode (C) – clicking works like the real site',
   'toolbar.comment': 'Comment',
@@ -46,8 +48,10 @@ export const en = {
   'hint.browse': 'Clicks work like the real site · press C to comment',
 
   // ---- intro card ----
-  'intro.title': 'Two ways to click',
-  'intro.lead': 'The site below is live. You start in Browse mode; the mode decides what your clicks do.',
+  'intro.title': 'Three modes',
+  'intro.lead': 'The site below is live. You start in Browse mode; the mode decides what you see and what your clicks do.',
+  'intro.presentName': 'Present',
+  'intro.presentText': '– the site alone, without comments or markers, for showing it in a meeting. Clicks work like the real site.',
   'intro.browseName': 'Browse',
   'intro.browseText': '– the site behaves normally, so you can navigate to the page you want to review. Existing comments stay visible.',
   'intro.commentName': 'Comment',
@@ -55,8 +59,8 @@ export const en = {
   'intro.commentText': '– hover highlights an element, clicking it opens a new comment. Hold',
   'intro.commentTextAfter': 'to click through to the page once (cookie banners, menus).',
   // The C key is drawn between these two parts.
-  'intro.switch': 'Switch with the toggle up top or the',
-  'intro.switchAfter': ' key.',
+  'intro.switch': 'Switch with the toggle up top; the',
+  'intro.switchAfter': ' key turns commenting on and off.',
   'intro.mute': "Got it, don't show this again",
   'intro.start': 'Start reviewing',
 

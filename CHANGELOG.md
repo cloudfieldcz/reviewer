@@ -10,6 +10,11 @@ prototype, and a page that uses none of the new hooks behaves as before.
 
 ### Added
 
+- **Present mode.** A third option in the mode switch, before *Browse* and *Comment*. It shows the
+  site alone, for a meeting: the sidebar, the markers and the mode chip are gone and the page takes
+  the full width. Clicks work as in Browse mode. Switching back shows the comments again; the
+  sidebar keeps its scroll position. `C` from Present goes to Comment mode. The review screen still
+  opens in Browse mode.
 - **Uploaded sites.** A new project kind next to proxied websites. An admin creates a project of kind
   *Uploaded site* and uploads a built folder from the manage page (folder picker, no zip; at most
   3,000 files and 150 MB). A new upload replaces the old one at once, and comments stay with their
