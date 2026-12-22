@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { deleteComment, getComment, setStatus, updateComment } from '~/lib/comments';
 import { handler, HttpError, idParam, json, readJson, str } from '~/lib/http';
 
-export const GET: APIRoute = handler((ctx) => json(getComment(idParam(ctx.params.id), ctx.locals.user)));
+export const GET: APIRoute = handler(async (ctx) => json(await getComment(idParam(ctx.params.id), ctx.locals.user)));
 
 /**
  * PATCH { body } edits the text (author while open, or admin); PATCH { status } gives the verdict
@@ -18,11 +18,11 @@ export const PATCH: APIRoute = handler(async (ctx) => {
   const hasStatus = 'status' in b;
   if (hasBody && hasStatus) throw new HttpError(400, 'Send either body or status, not both');
   // setStatus checks the manager permission before it validates the value.
-  if (hasStatus) return json(setStatus(id, b.status, ctx.locals.user));
-  return json(updateComment(id, str(b.body) ?? '', ctx.locals.user));
+  if (hasStatus) return json(await setStatus(id, b.status, ctx.locals.user));
+  return json(await updateComment(id, str(b.body) ?? '', ctx.locals.user));
 });
 
-export const DELETE: APIRoute = handler((ctx) => {
-  deleteComment(idParam(ctx.params.id), ctx.locals.user);
+export const DELETE: APIRoute = handler(async (ctx) => {
+  await deleteComment(idParam(ctx.params.id), ctx.locals.user);
   return new Response(null, { status: 204 });
 });

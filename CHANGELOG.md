@@ -53,6 +53,8 @@ prototype, and a page that uses none of the new hooks behaves as before.
 
 ### Changed
 
+- **Postgres instead of SQLite.** Reviewer now needs a Postgres database (`DATABASE_URL`). Both compose
+  files bring one, and `deploy/backup.sh` saves a database dump together with the uploaded sites.
 - **Browse mode is the default.** The review screen used to open in Comment mode, so the first click
   on a page was swallowed. It now opens in Browse mode; the `C` key and the mode switch still change
   it.
@@ -79,12 +81,14 @@ prototype, and a page that uses none of the new hooks behaves as before.
 
 ### Upgrading
 
-- **Database:** three plain `ALTER TABLE … ADD` migrations run on start-up: `0006` adds
-  `projects.kind`, `projects.site_uploaded_at` and `comments.context`; `0007` adds
-  `projects.phone_view` (on for existing projects). No data is rewritten.
+- **Database: existing data does not carry over.** Reviewer starts with an empty Postgres database and
+  does not read the old `reviewer.db`. Project ids start at 1 again, so move the old `SITES_DIR`
+  content away first; otherwise a new project can serve an old project's files.
 - **New settings:**
+  - `DATABASE_URL` replaces `DATABASE_PATH`. For the compose stack set `POSTGRES_PASSWORD` in
+    `deploy/.env`.
   - `SITES_DIR` is where uploaded sites live (default `./data/sites`; `/data/sites` in the Docker
-    image). Put it on the same persistent volume as the database.
+    image). Put it on a persistent volume.
   - `DEFAULT_LOCALE` (`cs` or `en`, default `en`) sets the review screen's language when the browser
     names neither.
 - **Reverse proxy:** an upload sends the whole folder in one request. A proxy in front of Reviewer

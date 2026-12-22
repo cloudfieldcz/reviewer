@@ -57,6 +57,8 @@ OAUTH2_PROXY_CLIENT_ID=$APP_ID
 OAUTH2_PROXY_CLIENT_SECRET=$CLIENT_SECRET
 OAUTH2_PROXY_COOKIE_SECRET=$(python3 -c 'import os,base64; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')
 
+POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(24))')
+
 # Access comes only from the app roles (Assignment required is on), so no bootstrap admin and no
 # default role.
 ADMIN_EMAILS=

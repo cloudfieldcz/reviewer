@@ -16,7 +16,7 @@ const id = Number(Astro.params.id);
 if (!Number.isInteger(id)) return Astro.redirect('/');
 let project;
 try {
-  project = getProject(id);
+  project = await getProject(id);
 } catch {
   return new Response(t('page.projectNotFound'), { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 }
@@ -36,7 +36,7 @@ const rawComment = Number(Astro.url.searchParams.get('comment'));
 const initialComment = Number.isInteger(rawComment) && rawComment > 0 ? rawComment : null;
 const user = Astro.locals.user;
 // A rendering hint for the island: owners are `role: 'user'`, so the island must not look at the role.
-const access = projectAccess(project.id, user);
+const access = await projectAccess(project.id, user);
 ---
 
 <Layout title={t('page.title', { name: project.name })} fullscreen locale={locale}>

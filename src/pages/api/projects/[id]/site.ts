@@ -5,7 +5,7 @@ import { installSite, MAX_SITE_BYTES, MAX_SITE_FILES, sanitizeUploadPath, type U
 
 export const POST: APIRoute = handler(async (ctx) => {
   requireAdmin(ctx);
-  const project = getProject(idParam(ctx.params.id));
+  const project = await getProject(idParam(ctx.params.id));
   if (project.kind !== 'static') throw new HttpError(400, 'Only uploaded-site projects take an upload');
   const declared = Number(ctx.request.headers.get('content-length'));
   if (declared > MAX_SITE_BYTES + 1024 * 1024) throw new HttpError(413, 'Upload is larger than 150 MB');
@@ -33,6 +33,6 @@ export const POST: APIRoute = handler(async (ctx) => {
     files.push({ path, data: Buffer.from(await f.arrayBuffer()) });
   }
   const count = await installSite(project.id, files);
-  const row = markSiteUploaded(project.id);
+  const row = await markSiteUploaded(project.id);
   return json({ files: count, uploadedAt: row.siteUploadedAt });
 });

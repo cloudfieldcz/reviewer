@@ -25,18 +25,19 @@
     "@medv/finder": "^4.0.2",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.3.8",
-    "better-sqlite3": "^13.0.3",
     "cheerio": "^1.2.0",
     "csv-stringify": "^6.9.0",
     "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
     "svelte": "^5.57.2",
     "tailwindcss": "^4.3.3",
     "undici": "^8.12.1"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
-    "@types/better-sqlite3": "^9.6.0",
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "typescript": "^5.9.3",
     "vitest": "^5.0.4"

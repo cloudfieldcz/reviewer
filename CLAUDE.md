@@ -17,15 +17,16 @@ Documentation, all of it worth keeping current:
 ## Stack
 
 Astro 7 SSR (`output: 'server'`, `@astrojs/node` standalone) · Svelte 5 (runes) for the single
-interactive island · Tailwind 4 via `@tailwindcss/vite` · Drizzle ORM + better-sqlite3 ·
+interactive island · Tailwind 4 via `@tailwindcss/vite` · Drizzle ORM + Postgres (`pg`) ·
 cheerio (HTML rewriting) · undici (target fetches) · vitest · Node 22.
 
 ## Commands
 
 ```bash
 npm install
+docker compose up -d postgres   # Postgres on localhost:5433, matches DATABASE_URL in .env.example
 npm run dev          # http://localhost:4321 – needs DEV_USER in .env (cp .env.example .env)
-npm test             # vitest: tests/auth.test.ts, tests/rewrite.test.ts
+npm test             # vitest; database suites run on in-process PGlite, no server needed
 npm run check        # astro check + tsc --noEmit  (run this before claiming a change compiles)
 npm run build        # → dist/, served by `npm start`
 npm run db:generate  # drizzle-kit generate, after editing src/lib/db/schema.ts
@@ -55,7 +56,7 @@ src/
 ### Auth
 Identity comes **only** from oauth2-proxy headers: `X-Forwarded-User` (oid), `X-Forwarded-Email`,
 `X-Forwarded-Groups` (Entra app roles), optionally `X-Forwarded-Name`. The role is recomputed on
-every request in `resolveRole()`; `users.role` in SQLite is just a cache for the admin overview –
+every request in `resolveRole()`; `users.role` in the database is just a cache for the admin overview –
 never authorize against it. `DEV_USER` fakes these headers locally and is hard-disabled when
 `NODE_ENV=production`. Keep it that way.
 
@@ -138,19 +139,19 @@ viewport's comments; the others are announced in the sidebar with a one-click sw
   marked `data-reviewer-ui` and skipped by `isReviewerNode()`.
 - Schema changes: edit `src/lib/db/schema.ts`, then `npm run db:generate` and commit the generated
   file in `drizzle/`. Migrations run automatically at startup from `lib/db/index.ts`.
-  **A generated migration that drops or retypes a column on `comments` rebuilds the table
-  (`DROP TABLE comments`) and, because `PRAGMA foreign_keys=OFF` is a no-op inside the migrator's
-  transaction, cascades away every row of `comment_replies`.** Replace the generated body by hand
-  with `ALTER TABLE … ADD / DROP COLUMN` statements (see `drizzle/0003_*.sql`), keep the generated
-  snapshot, separate statements with `--> statement-breakpoint`, and verify the reply count on a copy
-  of the real database. drizzle-kit prompts on such changes – answer create/drop, not rename.
-- Tests cover pure logic (role mapping, URL validation, HTML rewriting) and, against an in-memory
-  SQLite, the permission rules (`tests/comments.test.ts`, `tests/access.test.ts`,
+  drizzle-kit prompts on ambiguous changes – answer create/drop, not rename.
+- Tests cover pure logic (role mapping, URL validation, HTML rewriting) and, against an
+  in-process Postgres (PGlite, `tests/helpers/db.ts`), the permission rules (`tests/comments.test.ts`, `tests/access.test.ts`,
   `tests/comment-patch.test.ts`). Add cases there when touching `lib/auth.ts`, `lib/url.ts`,
   `lib/proxy/rewrite.ts`, `lib/access.ts` or any guard in `lib/comments.ts` / `lib/replies.ts`.
 
 ## Gotchas
 
+- **Every function in `lib/` that touches the database is async – `await` the guards.** A bare
+  `requireProjectManager(…)` type-checks and lets everyone through. A write that depends on a status
+  read earlier repeats that status in its `WHERE` (see `updateComment()`).
+- Check ids with `isId()` / `idParam()` and read text with `str()`: Postgres errors on an id over
+  int4 and on NUL characters. Count with drizzle's `count()`; a raw `sql` count comes back a string.
 - **Always read configuration through `env()` / `envFlag()` from `lib/env.ts`.** Astro loads `.env`
   into `import.meta.env`, while Docker and shell variables land in `process.env` – reading
   `process.env.FOO` directly silently ignores everything in `.env` during `npm run dev`.
@@ -165,5 +166,5 @@ viewport's comments; the others are announced in the sidebar with a one-click sw
   build arg. Never `npm install` through the gate (the lockfile must keep upstream URLs). Vulnerability
   reports, SBOMs and gate SQL go to `docs/vulnerabilities/` (gitignored) – never commit them.
 - Deployment is a self-contained stack (`deploy/docker-compose.yaml`: Traefik + Redis +
-  oauth2-proxy + reviewer) configured from `deploy/.env`; see the Deployment section of `README.md`.
+  oauth2-proxy + Postgres + reviewer) configured from `deploy/.env`; see the Deployment section of `README.md`.
   Keep it environment-agnostic – no organisation-specific hostnames, tenant ids or e-mails.

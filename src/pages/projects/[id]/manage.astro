@@ -13,24 +13,24 @@ const id = Number(Astro.params.id);
 if (!Number.isInteger(id)) return Astro.redirect('/');
 let project;
 try {
-  project = getProject(id);
+  project = await getProject(id);
 } catch {
   return new Response('Project not found', { status: 404 });
 }
-const access = projectAccess(project.id, user);
+const access = await projectAccess(project.id, user);
 if (access === 'reviewer') return new Response('Forbidden', { status: 403 });
 const isAdmin = access === 'admin';
 const isStatic = project.kind === 'static';
 const fileCount = isStatic && project.siteUploadedAt ? await countSiteFiles(project.id) : 0;
 
-const owners = listOwners(project.id);
+const owners = await listOwners(project.id);
 // The user directory is fetched ONLY for admins. Serialising it for an owner would hand every
 // project owner the whole internal directory, which is otherwise reachable only at /admin/users.
 const directory = isAdmin
-  ? db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email }).from(schema.users).orderBy(asc(schema.users.name), asc(schema.users.email)).all()
+  ? await db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email }).from(schema.users).orderBy(asc(schema.users.name), asc(schema.users.email))
   : null;
 
-const all = listComments(project.id, {}, user);
+const all = await listComments(project.id, {}, user);
 const rawPath = Astro.url.searchParams.get('path');
 const pathFilter = rawPath ? normalizePagePath(rawPath) : '';
 const authorFilter = Astro.url.searchParams.get('author') ?? '';

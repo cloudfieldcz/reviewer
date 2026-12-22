@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { handler, HttpError, idParam, json, readJson, requireAdmin, str } from '~/lib/http';
 import { deleteProject, getProject, updateProject } from '~/lib/projects';
 
-export const GET: APIRoute = handler((ctx) => json(getProject(idParam(ctx.params.id))));
+export const GET: APIRoute = handler(async (ctx) => json(await getProject(idParam(ctx.params.id))));
 
 export const PATCH: APIRoute = handler(async (ctx) => {
   requireAdmin(ctx);

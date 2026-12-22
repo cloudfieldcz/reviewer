@@ -1,11 +1,11 @@
 ---
-import { desc, eq, sql } from 'drizzle-orm';
+import { count, desc, eq } from 'drizzle-orm';
 import Layout from '~/layouts/Layout.astro';
 import { db, schema } from '~/lib/db';
 
 if (Astro.locals.user.role !== 'admin') return new Response('Forbidden', { status: 403 });
 
-const users = db
+const users = await db
   .select({
     id: schema.users.id,
     email: schema.users.email,
@@ -14,14 +14,13 @@ const users = db
     createdAt: schema.users.createdAt,
     lastSeenAt: schema.users.lastSeenAt,
     // Aggregate over a join – in a correlated subquery drizzle would render `schema.users.id`
-    // as a bare `"id"`, which SQLite resolves against `comments` instead.
-    commentCount: sql<number>`count(${schema.comments.id})`,
+    // as a bare `"id"`, which the database resolves against `comments` instead.
+    commentCount: count(schema.comments.id),
   })
   .from(schema.users)
   .leftJoin(schema.comments, eq(schema.comments.userId, schema.users.id))
   .groupBy(schema.users.id)
-  .orderBy(desc(schema.users.lastSeenAt))
-  .all();
+  .orderBy(desc(schema.users.lastSeenAt));
 const fmt = (s: string) => new Date(s.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { timeZone: 'Europe/Prague', dateStyle: 'medium', timeStyle: 'short' });
 ---
 

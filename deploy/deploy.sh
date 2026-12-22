@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Rolls Reviewer out to a Docker host over SSH – an Azure VM, a NAS, anything with Docker and the
 # compose plugin. Copies deploy/docker-compose.yaml and deploy/.env to ~/reviewer on the host,
-# pulls the images and (re)creates the containers. Data stays in the `reviewer-data` volume.
+# pulls the images and (re)creates the containers. Data stays in the `reviewer-pg` and
+# `reviewer-data` volumes.
 #
 #   SSH_TARGET=azureuser@reviewer.example.com deploy/deploy.sh
 #
@@ -45,16 +46,16 @@ chmod 600 .env
 if [ -n "$local_tag" ]; then
   sed -i "s/^REVIEWER_TAG=.*/REVIEWER_TAG=$local_tag/" .env
   grep -q '^REVIEWER_TAG=' .env || echo "REVIEWER_TAG=$local_tag" >> .env
-  docker compose pull --quiet traefik redis oauth2-reviewer
+  docker compose pull --quiet traefik redis postgres oauth2-reviewer
 elif [ -n "$build_ref" ]; then
   tag=$(printf '%s' "$build_ref" | tr -c 'A-Za-z0-9_.-' '-')
   docker build --pull -t "ghcr.io/cloudfieldcz/reviewer:$tag" "$repo_url#$build_ref"
   sed -i "s/^REVIEWER_TAG=.*/REVIEWER_TAG=$tag/" .env
   grep -q '^REVIEWER_TAG=' .env || echo "REVIEWER_TAG=$tag" >> .env
-  docker compose pull --quiet traefik redis oauth2-reviewer
+  docker compose pull --quiet traefik redis postgres oauth2-reviewer
 elif grep -q '^REVIEWER_TAG=local-' .env; then
   # A `local-…` tag was loaded onto this host (LOCAL_IMAGE or `docker load`); no registry has it.
-  docker compose pull --quiet traefik redis oauth2-reviewer
+  docker compose pull --quiet traefik redis postgres oauth2-reviewer
 else
   docker compose pull --quiet
 fi

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import './helpers/db';
 import type { CommentDto } from '~/lib/comments';
 import type { Project } from '~/lib/db/schema';
 import { exportComments, parseStatusFilter, toMarkdown } from '~/lib/export';

@@ -1,6 +1,28 @@
-# Local / standalone run WITHOUT authentication (DEV_USER fakes the identity).
-# Production deployment: see README.md ("Deployment") and deploy/docker-compose.reviewer.yaml.
+# Local run WITHOUT authentication (DEV_USER fakes the identity).
+#
+#   docker compose up -d postgres    # only the database, for `npm run dev`
+#   docker compose up --build        # the app in Docker as well
+#
+# Production deployment: see README.md ("Deployment") and deploy/docker-compose.yaml.
 services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: reviewer
+      POSTGRES_PASSWORD: reviewer
+      POSTGRES_DB: reviewer
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - reviewer-pg:/var/lib/postgresql/data
+    healthcheck:
+      # -h: the init phase listens on the socket only, so this waits for the real server.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "reviewer"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
   app:
     build: .
     ports:
@@ -12,10 +34,15 @@ services:
       ALLOW_PRIVATE_TARGETS: "true"
       ALLOW_HTTP_TARGETS: "true"
       PUBLIC_ORIGIN: "http://localhost:4321"
+      DATABASE_URL: "postgres://reviewer:reviewer@postgres:5432/reviewer"
       SITES_DIR: "/data/sites"
     volumes:
       - reviewer-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
+  reviewer-pg:
   reviewer-data:

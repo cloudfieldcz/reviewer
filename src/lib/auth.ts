@@ -36,23 +36,26 @@ export function resolveRole(groupsHeader: string | null, email: string): Role | 
   return null;
 }
 
-export function upsertUser(input: { oid: string; email: string; name: string; role: Role }): User {
-  const existing = db.select().from(schema.users).where(eq(schema.users.oid, input.oid)).get();
+export async function upsertUser(input: { oid: string; email: string; name: string; role: Role }): Promise<User> {
+  const [existing] = await db.select().from(schema.users).where(eq(schema.users.oid, input.oid));
   if (existing) {
     const changed = existing.email !== input.email || existing.name !== input.name || existing.role !== input.role;
     // Update at most once per minute per user to keep writes off the hot path.
     const stale = Date.now() - Date.parse(existing.lastSeenAt + 'Z') > 60_000;
     if (changed || stale) {
-      return db
+      const [updated] = await db
         .update(schema.users)
         .set({ email: input.email, name: input.name, role: input.role, lastSeenAt: new Date().toISOString().replace('T', ' ').slice(0, 19) })
         .where(eq(schema.users.id, existing.id))
-        .returning()
-        .get()!;
+        .returning();
+      return updated!;
     }
     return existing;
   }
-  return db.insert(schema.users).values(input).returning().get();
+  // A new user's first page load sends several requests at once; the later inserts become updates.
+  const { email, name, role } = input;
+  const [created] = await db.insert(schema.users).values(input).onConflictDoUpdate({ target: schema.users.oid, set: { email, name, role } }).returning();
+  return created!;
 }
 
 /**
@@ -67,7 +70,7 @@ function devIdentity(): { oid: string; email: string; groups: string } | null {
 }
 
 /** Pulls the identity from the request headers set by oauth2-proxy; null when missing. */
-export function authenticate(headers: Headers): { user: AuthUser } | { error: 'unauthorized' | 'forbidden' } {
+export async function authenticate(headers: Headers): Promise<{ user: AuthUser } | { error: 'unauthorized' | 'forbidden' }> {
   const dev = devIdentity();
   const oid = dev?.oid ?? headers.get('x-forwarded-user')?.trim();
   const email = dev?.email ?? headers.get('x-forwarded-email')?.trim();
@@ -79,6 +82,6 @@ export function authenticate(headers: Headers): { user: AuthUser } | { error: 'u
   // oauth2-proxy has no "name" header out of the box; X-Forwarded-Name can be added via alpha config.
   const name =
     headers.get('x-forwarded-name')?.trim() || headers.get('x-forwarded-preferred-username')?.trim() || email;
-  const row = upsertUser({ oid, email, name, role });
+  const row = await upsertUser({ oid, email, name, role });
   return { user: { id: row.id, oid, email, name, role } };
 }

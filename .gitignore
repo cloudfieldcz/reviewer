@@ -5,7 +5,7 @@ node_modules/
 dist/
 .astro/
 
-# local data (SQLite + WAL)
+# local data (uploaded sites; database files of the SQLite versions)
 data/
 *.db
 *.db-journal

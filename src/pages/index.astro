@@ -3,7 +3,7 @@ import Layout from '~/layouts/Layout.astro';
 import { listProjects } from '~/lib/projects';
 
 const user = Astro.locals.user;
-const projects = listProjects(user);
+const projects = await listProjects(user);
 const isAdmin = user.role === 'admin';
 
 const ago = (s: string) => {

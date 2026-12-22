@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import './helpers/db';
 import { resolveRole } from '~/lib/auth';
 import { normalizeBaseUrl, isPrivateAddress } from '~/lib/url';
 

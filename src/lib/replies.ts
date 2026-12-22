@@ -44,16 +44,15 @@ function sqlNow(): string {
 }
 
 /** One query for a whole page of comments – never one per comment. */
-export function repliesFor(commentIds: number[], viewer: AuthUser): Map<number, ReplyDto[]> {
+export async function repliesFor(commentIds: number[], viewer: AuthUser): Promise<Map<number, ReplyDto[]>> {
   const byComment = new Map<number, ReplyDto[]>();
   if (commentIds.length === 0) return byComment;
-  const rows = db
+  const rows = await db
     .select(selectShape)
     .from(schema.commentReplies)
     .innerJoin(schema.users, eq(schema.users.id, schema.commentReplies.userId))
     .where(inArray(schema.commentReplies.commentId, commentIds))
-    .orderBy(asc(schema.commentReplies.commentId), asc(schema.commentReplies.createdAt), asc(schema.commentReplies.id))
-    .all();
+    .orderBy(asc(schema.commentReplies.commentId), asc(schema.commentReplies.createdAt), asc(schema.commentReplies.id));
   for (const r of rows) {
     const list = byComment.get(r.commentId) ?? [];
     list.push(toDto(r, viewer));
@@ -62,29 +61,27 @@ export function repliesFor(commentIds: number[], viewer: AuthUser): Map<number, 
   return byComment;
 }
 
-export function getReply(id: number, viewer: AuthUser): ReplyDto {
-  const r = db
+export async function getReply(id: number, viewer: AuthUser): Promise<ReplyDto> {
+  const [r] = await db
     .select(selectShape)
     .from(schema.commentReplies)
     .innerJoin(schema.users, eq(schema.users.id, schema.commentReplies.userId))
-    .where(eq(schema.commentReplies.id, id))
-    .get();
+    .where(eq(schema.commentReplies.id, id));
   if (!r) throw new HttpError(404, 'Reply not found');
   return toDto(r, viewer);
 }
 
 /** Anyone who can see the project can reply, in every comment status – only the verdict is restricted. */
-export function createReply(commentId: number, body: string, viewer: AuthUser): ReplyDto {
-  const parent = db.select({ id: schema.comments.id }).from(schema.comments).where(eq(schema.comments.id, commentId)).get();
+export async function createReply(commentId: number, body: string, viewer: AuthUser): Promise<ReplyDto> {
+  const [parent] = await db.select({ id: schema.comments.id }).from(schema.comments).where(eq(schema.comments.id, commentId));
   if (!parent) throw new HttpError(404, 'Comment not found');
   const text = body.trim();
   if (!text) throw new HttpError(400, 'Reply must not be empty');
-  const row = db
+  const [row] = await db
     .insert(schema.commentReplies)
     .values({ commentId, userId: viewer.id, body: text })
-    .returning({ id: schema.commentReplies.id })
-    .get();
-  return getReply(row.id, viewer);
+    .returning({ id: schema.commentReplies.id });
+  return getReply(row!.id, viewer);
 }
 
 /**
@@ -92,23 +89,23 @@ export function createReply(commentId: number, body: string, viewer: AuthUser): 
  * reply takes a project manager. The parent's project is looked up here rather than added to
  * `selectShape`, which `repliesFor()` shares with every review-screen load and export.
  */
-function assertCanModify(id: number, viewer: AuthUser): ReplyDto {
-  const r = getReply(id, viewer);
+async function assertCanModify(id: number, viewer: AuthUser): Promise<ReplyDto> {
+  const r = await getReply(id, viewer);
   if (r.mine) return r;
-  const parent = db.select({ projectId: schema.comments.projectId }).from(schema.comments).where(eq(schema.comments.id, r.commentId)).get();
-  if (parent && canManageProject(parent.projectId, viewer)) return r;
+  const [parent] = await db.select({ projectId: schema.comments.projectId }).from(schema.comments).where(eq(schema.comments.id, r.commentId));
+  if (parent && (await canManageProject(parent.projectId, viewer))) return r;
   throw new HttpError(403, 'You can only modify your own replies');
 }
 
-export function updateReply(id: number, body: string, viewer: AuthUser): ReplyDto {
-  assertCanModify(id, viewer);
+export async function updateReply(id: number, body: string, viewer: AuthUser): Promise<ReplyDto> {
+  await assertCanModify(id, viewer);
   const text = body.trim();
   if (!text) throw new HttpError(400, 'Reply must not be empty');
-  db.update(schema.commentReplies).set({ body: text, updatedAt: sqlNow() }).where(eq(schema.commentReplies.id, id)).run();
+  await db.update(schema.commentReplies).set({ body: text, updatedAt: sqlNow() }).where(eq(schema.commentReplies.id, id));
   return getReply(id, viewer);
 }
 
-export function deleteReply(id: number, viewer: AuthUser): void {
-  assertCanModify(id, viewer);
-  db.delete(schema.commentReplies).where(eq(schema.commentReplies.id, id)).run();
+export async function deleteReply(id: number, viewer: AuthUser): Promise<void> {
+  await assertCanModify(id, viewer);
+  await db.delete(schema.commentReplies).where(eq(schema.commentReplies.id, id));
 }

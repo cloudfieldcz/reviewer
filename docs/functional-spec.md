@@ -265,7 +265,7 @@ is refused rather than silently exporting everything.
 - Review screen: hover highlight, `+`, anchored comments, numbered markers, sidebar, in-frame
   navigation with a path bar
 - Comments survive redeploys of the reviewed site
-- One Docker image, SQLite on a volume, migrations at startup
+- One Docker image, Postgres, migrations at startup
 
 **Deliberately not in the MVP**
 

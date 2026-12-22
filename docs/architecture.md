@@ -25,7 +25,7 @@ reviewer (Node 22, Astro 7 SSR)
   └── /api/*                comments, projects, owners, export
   │
   ▼
-SQLite  (/data/reviewer.db on a Docker volume)
+Postgres
 ```
 
 The application has no login screen and no session of its own. It trusts the identity headers from
@@ -58,15 +58,19 @@ screenshot-based mode remains available later for the rest.
 | Runtime | Node 22 LTS, TypeScript | |
 | Framework | Astro 7 SSR + `@astrojs/node` (standalone) | Pages, API endpoints and middleware in one app |
 | Review UI | One Svelte 5 island (`Review.svelte`) | Only one screen is interactive; the rest is server-rendered |
-| Database | SQLite via `better-sqlite3` + Drizzle ORM | Typed queries and migrations, zero operational overhead |
+| Database | Postgres 17 via `pg` + Drizzle ORM | Typed queries and migrations on a server that standard tools back up and inspect |
 | Proxy / HTML | `undici` (fetch) + `cheerio` (rewrite) | Server-side HTML parsing and rewriting |
 | Selectors | `@medv/finder` | Generates short, stable, unique CSS selectors |
 | Auth | oauth2-proxy | The OIDC flow is not our code to write |
 | Styling | Tailwind 4, design tokens in `src/styles/global.css` | |
 | Tests | Vitest on proxy rewriting, role mapping and URL validation | The riskiest pure logic |
 
-SQLite is a deliberate fit, not a shortcut: a single long-lived server process, a handful of
-concurrent reviewers, WAL mode, and a backup that is one file copy.
+Every query is asynchronous, so another request can run between a permission check and the write it
+allows. `updateComment()`, `deleteComment()` and `setStatus()` therefore repeat the checked status in
+the `WHERE` clause of the write; when no row matches, the first two start over against the current
+state. `setOwners()` locks the project row, and `upsertUser()` inserts with `ON CONFLICT`, because a
+new user's first page load sends several requests at once. An `await` missing before
+`requireProjectManager()` would skip the check without a type error.
 
 ## Code map
 
@@ -384,7 +388,7 @@ projects  id, name,
           base_url,          -- https://site.example.com, no trailing slash ('' for an uploaded site)
           kind,              -- 'url' | 'static'
           site_uploaded_at,  -- last finished upload of a static project, null until then
-          phone_view,        -- 1 | 0, default 1: offer the iPhone 15 viewport on the review screen
+          phone_view,        -- boolean, default true: offer the iPhone 15 viewport on the review screen
           created_by → users, created_at
 
 comments  id, project_id → projects (cascade), user_id → users (cascade),
@@ -411,7 +415,7 @@ Indexes: `comments(project_id, page_path)` — the query behind every page load 
 `comment_replies(comment_id)` and `project_owners(user_id)` for the reverse lookup ("which projects
 may this person manage") and the cascade from `users`. There is deliberately **no index on
 `comments.status`**: three values, always filtered inside one project whose prefix the path index
-already supplies. Foreign keys are enforced (`PRAGMA foreign_keys = ON`); deleting a project takes
+already supplies. Foreign keys are enforced; deleting a project takes
 its comments and owner rows with it, a comment takes its replies, a user takes their ownerships.
 
 **Replies are their own table, not a `parent_id` on `comments`.** Anchoring, viewport, marker
@@ -422,8 +426,7 @@ there is nothing for the two to share but a foreign key. Replies for a whole pag
 `where comment_id in (…)` and grouped in memory, never one query per comment.
 
 **Status is a verdict on the comment, not a deletion.** `status_at` plus `status_by` record when and
-by whom; reopening clears both, so an open comment has no decider. The column is plain `TEXT` —
-SQLite has no enum — and `normalizeStatus()` is the gate: it *throws* on anything but the three
+by whom; reopening clears both, so an open comment has no decider. The column is plain `text`, and `normalizeStatus()` is the gate: it *throws* on anything but the three
 values, unlike `normalizeViewport()`, which coerces. A viewport is a display attribute where a wrong
 value is harmless; a status is a decision record, and coercing `"aproved"` to `open` would silently
 reopen a decided comment while answering `200`. Setting the status a comment already holds is a
@@ -440,17 +443,11 @@ unknown token is a `400`. A parser that degraded to "no filter" would hand rejec
 over as agreed work.
 
 Migrations are generated with `drizzle-kit` into `drizzle/` and applied automatically at startup,
-so a fresh volume becomes a working database with no manual step.
+so an empty database becomes a working one with no manual step. The Postgres history starts at a new
+`0000_init`; nothing converts a database of the SQLite versions.
 
-**Dropping a column on `comments` is a trap.** For a column drop on SQLite, drizzle-kit emits a full
-table rebuild — `CREATE TABLE __new_comments … INSERT … SELECT … DROP TABLE comments … RENAME` —
-wrapped in `PRAGMA foreign_keys=OFF/ON`. The migrator runs each migration inside a transaction, where
-that pragma is a **no-op**, so with foreign keys on `DROP TABLE comments` fires
-`comment_replies.comment_id ON DELETE CASCADE` and every reply in the database is gone (reproduced:
-2 replies → 0). Migration `0003` therefore has a hand-written body of plain `ALTER TABLE … ADD /
-DROP COLUMN` statements, verified on a copy of production data with the reply count unchanged. Any
-future migration that drops or retypes a column on `comments` will regenerate the same rebuild and
-must be hand-edited the same way, every statement separated by `--> statement-breakpoint`.
+Timestamps are `timestamp(0)` in UTC, read as strings: the API returns `YYYY-MM-DD HH:MM:SS` and
+every formatter parses that form.
 
 ## Known limitations
 
@@ -471,13 +468,14 @@ Vitest covers the pure logic where a silent regression would be expensive: HTML 
 proxy-path mapping (`tests/rewrite.test.ts`), role resolution and URL validation / SSRF checks
 (`tests/auth.test.ts`), and Markdown export rendering (`tests/export.test.ts`).
 
-Four suites run against a real SQLite database opened at `:memory:` (set `DATABASE_PATH` before
-importing `lib/db`), because the bugs they guard against are invisible to the type checker: the
+The database suites run against PGlite, a real Postgres inside the test process, with the real
+migrations applied (`import './helpers/db'` before anything that imports `lib/db`), because the bugs they guard against are invisible to the type checker: the
 project comment counts, including a project that has both comments and owners
 (`tests/projects.test.ts`); the permission rules around replying, editing, deleting and deciding for
 authors, owners and admins, plus the reply-to-comment grouping (`tests/comments.test.ts`); the
 access level, `managedProjects` and `setOwners` (`tests/access.test.ts`); and the `PATCH` route's
-key-presence dispatch, driven through the real handler (`tests/comment-patch.test.ts`).
+key-presence dispatch, driven through the real handler (`tests/comment-patch.test.ts`); and the user
+row behind each sign-in (`tests/users.test.ts`).
 
 The DOM-dependent parts — anchoring and the overlay — are verified by driving a real browser against
 the running app. The overlay's occlusion test is split so its logic runs in node: `samplePoints()`

@@ -1,12 +1,11 @@
-import Database from 'better-sqlite3';
-import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { existsSync, mkdirSync } from 'node:fs';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import { env } from '../env';
 import * as schema from './schema';
-
-const DATABASE_PATH = process.env.DATABASE_PATH ?? './data/reviewer.db';
 
 function migrationsFolder(): string {
   // Repo: <root>/drizzle. Docker image: /app/drizzle (dist/server/... → ../../drizzle).
@@ -19,20 +18,35 @@ function migrationsFolder(): string {
   return candidates.find((p) => existsSync(p)) ?? candidates[0]!;
 }
 
-function openDb() {
-  mkdirSync(dirname(resolve(DATABASE_PATH)), { recursive: true });
-  const sqlite = new Database(DATABASE_PATH);
-  sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
-  sqlite.pragma('busy_timeout = 5000');
-  const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: migrationsFolder() });
+async function openDb() {
+  const connectionString = env('DATABASE_URL').trim();
+  if (!connectionString) throw new Error('DATABASE_URL is not set');
+  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: 10_000 });
+  // Without a listener, a connection dropped while idle (a Postgres restart) kills the process.
+  pool.on('error', (e) => console.error('[db] idle connection lost:', e.message));
+  const db = drizzle(pool, { schema });
+  await migrate(db, { migrationsFolder: migrationsFolder() });
   return db;
 }
 
-// Single connection per process (SSR server is long-running); guarded against HMR re-evaluation in dev.
-const g = globalThis as unknown as { __reviewerDb?: ReturnType<typeof openDb> };
-export const db = g.__reviewerDb ?? (g.__reviewerDb = openDb());
+type Database = Awaited<ReturnType<typeof openDb>>;
+
+/**
+ * A failed import stays failed for the life of the process, so a server that started before
+ * Postgres would answer 500 forever. Exiting lets the container restart policy try again.
+ */
+async function openDbOrExit(): Promise<Database> {
+  try {
+    return await openDb();
+  } catch (e) {
+    console.error('[db] cannot open the database:', e);
+    process.exit(1);
+  }
+}
+
+// One pool per process; guarded against HMR re-evaluation in dev. Tests put their own database here.
+const g = globalThis as unknown as { __reviewerDb?: Database };
+export const db = (g.__reviewerDb ??= await openDbOrExit());
 
 export { schema };
 export type Db = typeof db;

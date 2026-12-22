@@ -10,7 +10,7 @@ export const prerender = false;
 export const GET: APIRoute = async (ctx) => {
   let project;
   try {
-    project = getProject(idParam(ctx.params.id));
+    project = await getProject(idParam(ctx.params.id));
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     return new Response(status === 404 ? 'Project not found' : 'Error', { status });

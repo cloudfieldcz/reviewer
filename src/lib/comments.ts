@@ -1,5 +1,5 @@
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { canManageProject, requireProjectManager } from './access';
 import type { AuthUser } from './auth';
 import { parseContext, serializeContext, type CommentContext } from './context';
@@ -117,48 +117,45 @@ export interface ListFilter {
   statuses?: readonly CommentStatus[];
 }
 
-export function listComments(projectId: number, filter: ListFilter, viewer: AuthUser): CommentDto[] {
-  getProject(projectId);
+export async function listComments(projectId: number, filter: ListFilter, viewer: AuthUser): Promise<CommentDto[]> {
+  await getProject(projectId);
   const where = and(
     eq(schema.comments.projectId, projectId),
     filter.pagePath ? eq(schema.comments.pagePath, filter.pagePath) : undefined,
     filter.statuses ? inArray(schema.comments.status, [...filter.statuses]) : undefined,
   );
-  const rows = db
+  const rows = await db
     .select(selectShape)
     .from(schema.comments)
     .innerJoin(schema.users, eq(schema.users.id, schema.comments.userId))
     .leftJoin(statusSetter, eq(statusSetter.id, schema.comments.statusBy))
     .where(where)
-    .orderBy(asc(schema.comments.pagePath), asc(schema.comments.viewport), asc(schema.comments.rectTop), asc(schema.comments.id))
-    .all();
-  const replies = repliesFor(rows.map((r) => r.id), viewer);
+    .orderBy(asc(schema.comments.pagePath), asc(schema.comments.viewport), sql`${schema.comments.rectTop} asc nulls first`, asc(schema.comments.id));
+  const replies = await repliesFor(rows.map((r) => r.id), viewer);
   return rows.map((r) => toDto(r, viewer, replies.get(r.id) ?? []));
 }
 
 /** One grouped query – the export header names what the status filter left out. */
-export function countByStatus(projectId: number, pagePath?: string): Record<CommentStatus, number> {
-  const rows = db
+export async function countByStatus(projectId: number, pagePath?: string): Promise<Record<CommentStatus, number>> {
+  const rows = await db
     .select({ status: schema.comments.status, n: count() })
     .from(schema.comments)
     .where(and(eq(schema.comments.projectId, projectId), pagePath ? eq(schema.comments.pagePath, pagePath) : undefined))
-    .groupBy(schema.comments.status)
-    .all();
+    .groupBy(schema.comments.status);
   const out: Record<CommentStatus, number> = { open: 0, approved: 0, rejected: 0 };
   for (const r of rows) out[normalizeStatus(r.status)] = r.n;
   return out;
 }
 
-export function getComment(id: number, viewer: AuthUser): CommentDto {
-  const r = db
+export async function getComment(id: number, viewer: AuthUser): Promise<CommentDto> {
+  const [r] = await db
     .select(selectShape)
     .from(schema.comments)
     .innerJoin(schema.users, eq(schema.users.id, schema.comments.userId))
     .leftJoin(statusSetter, eq(statusSetter.id, schema.comments.statusBy))
-    .where(eq(schema.comments.id, id))
-    .get();
+    .where(eq(schema.comments.id, id));
   if (!r) throw new HttpError(404, 'Comment not found');
-  return toDto(r, viewer, repliesFor([id], viewer).get(id) ?? []);
+  return toDto(r, viewer, (await repliesFor([id], viewer)).get(id) ?? []);
 }
 
 export interface CommentInput {
@@ -178,7 +175,7 @@ export interface CommentInput {
 /** Normalizes a page path coming from the client: always starts with '/', has no trailing slash (except '/'), never contains the /p/{id} prefix or an origin. */
 export function normalizePagePath(input: unknown): string {
   if (typeof input !== 'string') throw new HttpError(400, 'page_path is required');
-  let p = input.trim();
+  let p = input.replaceAll('\0', '').trim();
   if (/^https?:\/\//i.test(p)) {
     const u = new URL(p);
     p = u.pathname + u.search;
@@ -190,12 +187,12 @@ export function normalizePagePath(input: unknown): string {
   return p.slice(0, 2000);
 }
 
-export function createComment(input: CommentInput, viewer: AuthUser): CommentDto {
-  getProject(input.projectId);
+export async function createComment(input: CommentInput, viewer: AuthUser): Promise<CommentDto> {
+  await getProject(input.projectId);
   const body = input.body.trim();
   if (!body) throw new HttpError(400, 'Comment must not be empty');
   const context = serializeContext(input.context);
-  const row = db
+  const [row] = await db
     .insert(schema.comments)
     .values({
       projectId: input.projectId,
@@ -210,14 +207,13 @@ export function createComment(input: CommentInput, viewer: AuthUser): CommentDto
       rectTop: input.rectTop ?? null,
       context,
     })
-    .returning({ id: schema.comments.id })
-    .get();
-  return getComment(row.id, viewer);
+    .returning({ id: schema.comments.id });
+  return getComment(row!.id, viewer);
 }
 
 /** The author while the comment is still open, or a global admin in any state. */
-function assertCanEdit(id: number, viewer: AuthUser): CommentDto {
-  const c = getComment(id, viewer);
+async function assertCanEdit(id: number, viewer: AuthUser): Promise<CommentDto> {
+  const c = await getComment(id, viewer);
   if (viewer.role === 'admin') return c;
   if (!c.mine) throw new HttpError(403, 'You can only edit your own comments');
   if (c.status !== 'open') throw new HttpError(403, 'A decided comment can no longer be edited');
@@ -228,10 +224,10 @@ function assertCanEdit(id: number, viewer: AuthUser): CommentDto {
  * The author while the comment is still open, or a project manager (admin or owner) in any state.
  * Owners may delete but not edit: removing spam is a different power from rewriting a reviewer's words.
  */
-function assertCanDelete(id: number, viewer: AuthUser): CommentDto {
-  const c = getComment(id, viewer);
+async function assertCanDelete(id: number, viewer: AuthUser): Promise<CommentDto> {
+  const c = await getComment(id, viewer);
   if (c.mine && c.status === 'open') return c;
-  if (canManageProject(c.projectId, viewer)) return c;
+  if (await canManageProject(c.projectId, viewer)) return c;
   if (!c.mine) throw new HttpError(403, 'You can only delete your own comments');
   throw new HttpError(403, 'A decided comment can no longer be deleted');
 }
@@ -240,11 +236,18 @@ function sqlNow(): string {
   return new Date().toISOString().replace('T', ' ').slice(0, 19);
 }
 
-export function updateComment(id: number, body: string, viewer: AuthUser): CommentDto {
-  assertCanEdit(id, viewer);
+export async function updateComment(id: number, body: string, viewer: AuthUser): Promise<CommentDto> {
+  await assertCanEdit(id, viewer);
   const text = body.trim();
   if (!text) throw new HttpError(400, 'Comment must not be empty');
-  db.update(schema.comments).set({ body: text, updatedAt: sqlNow() }).where(eq(schema.comments.id, id)).run();
+  // The condition repeats the guard, because a verdict may land between the check and this write.
+  // No row hit means it did: start over and let the guard judge the current state.
+  const [hit] = await db
+    .update(schema.comments)
+    .set({ body: text, updatedAt: sqlNow() })
+    .where(and(eq(schema.comments.id, id), viewer.role === 'admin' ? undefined : eq(schema.comments.status, 'open')))
+    .returning({ id: schema.comments.id });
+  if (!hit) return updateComment(id, body, viewer);
   return getComment(id, viewer);
 }
 
@@ -255,19 +258,24 @@ export function updateComment(id: number, body: string, viewer: AuthUser): Comme
  * check runs before validation – a reviewer learns 403, not what a valid status looks like. Setting
  * the status the comment already holds is a no-op, so `statusAt` records the decision, not the last click.
  */
-export function setStatus(id: number, rawStatus: unknown, viewer: AuthUser): CommentDto {
-  const c = getComment(id, viewer);
-  requireProjectManager(c.projectId, viewer);
+export async function setStatus(id: number, rawStatus: unknown, viewer: AuthUser): Promise<CommentDto> {
+  const c = await getComment(id, viewer);
+  await requireProjectManager(c.projectId, viewer);
   const status = normalizeStatus(rawStatus);
   if (c.status === status) return c;
-  db.update(schema.comments)
+  await db
+    .update(schema.comments)
     .set(status === 'open' ? { status, statusAt: null, statusBy: null } : { status, statusAt: sqlNow(), statusBy: viewer.id })
-    .where(eq(schema.comments.id, id))
-    .run();
+    .where(and(eq(schema.comments.id, id), ne(schema.comments.status, status)));
   return getComment(id, viewer);
 }
 
-export function deleteComment(id: number, viewer: AuthUser): void {
-  assertCanDelete(id, viewer);
-  db.delete(schema.comments).where(eq(schema.comments.id, id)).run();
+export async function deleteComment(id: number, viewer: AuthUser): Promise<void> {
+  const c = await assertCanDelete(id, viewer);
+  // Deletes the comment only in the state the guard judged; see `updateComment`.
+  const [hit] = await db
+    .delete(schema.comments)
+    .where(and(eq(schema.comments.id, id), eq(schema.comments.status, c.status)))
+    .returning({ id: schema.comments.id });
+  if (!hit) return deleteComment(id, viewer);
 }

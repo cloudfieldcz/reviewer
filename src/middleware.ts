@@ -7,7 +7,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   const path = ctx.url.pathname;
   if (PUBLIC_PATHS.has(path) || path.startsWith('/_astro/')) return next();
 
-  const result = authenticate(ctx.request.headers);
+  const result = await authenticate(ctx.request.headers);
   if ('error' in result) {
     if (result.error === 'unauthorized') {
       return new Response('Unauthorized – missing identity headers (app must be accessed through oauth2-proxy)', {

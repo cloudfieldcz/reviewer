@@ -160,8 +160,8 @@ function truncate(s: string, n: number): string {
   return t.length > n ? t.slice(0, n - 1) + '…' : t;
 }
 
-function formatDate(sqlite: string): string {
+function formatDate(stored: string): string {
   // stored as 'YYYY-MM-DD HH:MM:SS' UTC
-  const d = new Date(sqlite.replace(' ', 'T') + 'Z');
-  return Number.isNaN(d.getTime()) ? sqlite : d.toLocaleString('en-GB', { timeZone: 'Europe/Prague' });
+  const d = new Date(stored.replace(' ', 'T') + 'Z');
+  return Number.isNaN(d.getTime()) ? stored : d.toLocaleString('en-GB', { timeZone: 'Europe/Prague' });
 }

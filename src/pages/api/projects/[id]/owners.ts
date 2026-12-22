@@ -4,10 +4,10 @@ import { handler, idParam, json, readJson, requireAdmin } from '~/lib/http';
 import { getProject } from '~/lib/projects';
 
 /** Readable by managers – an owner may ask "who else can approve this?". */
-export const GET: APIRoute = handler((ctx) => {
-  const project = getProject(idParam(ctx.params.id));
-  requireProjectManager(project.id, ctx.locals.user);
-  return json(listOwners(project.id));
+export const GET: APIRoute = handler(async (ctx) => {
+  const project = await getProject(idParam(ctx.params.id));
+  await requireProjectManager(project.id, ctx.locals.user);
+  return json(await listOwners(project.id));
 });
 
 /**
@@ -17,7 +17,7 @@ export const GET: APIRoute = handler((ctx) => {
  */
 export const PUT: APIRoute = handler(async (ctx) => {
   requireAdmin(ctx);
-  const project = getProject(idParam(ctx.params.id));
+  const project = await getProject(idParam(ctx.params.id));
   const body = await readJson(ctx.request);
-  return json(setOwners(project.id, body.userIds, ctx.locals.user));
+  return json(await setOwners(project.id, body.userIds, ctx.locals.user));
 });

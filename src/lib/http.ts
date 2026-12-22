@@ -29,9 +29,12 @@ export async function readJson<T = Record<string, unknown>>(request: Request): P
   }
 }
 
+/** A positive integer that fits the `integer` id columns – Postgres errors on a larger one. */
+export const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) <= 2_147_483_647;
+
 export function idParam(value: string | undefined): number {
   const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Invalid id');
+  if (!isId(id)) throw new HttpError(400, 'Invalid id');
   return id;
 }
 
@@ -48,5 +51,6 @@ export function handler(fn: (ctx: APIContext) => Promise<Response> | Response) {
   };
 }
 
+/** Cuts to `max` and drops NUL characters, which Postgres text cannot hold. */
 export const str = (v: unknown, max = 10_000): string | undefined =>
-  typeof v === 'string' ? v.slice(0, max) : undefined;
+  typeof v === 'string' ? v.replaceAll('\0', '').slice(0, max) : undefined;

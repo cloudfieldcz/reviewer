@@ -7,7 +7,7 @@ A tool for reviewing websites. Pick a project (a website URL), see the site in a
 No widget on the target site: the page is served through Reviewer's own reverse proxy, so the frame is same-origin and the app can work with its DOM directly.
 
 ```
-Browser ── HTTPS ──▶ Traefik ──▶ oauth2-proxy (Entra ID) ──▶ reviewer (Astro SSR, Node 22) ──▶ SQLite (/data)
+Browser ── HTTPS ──▶ Traefik ──▶ oauth2-proxy (Entra ID) ──▶ reviewer (Astro SSR, Node 22) ──▶ Postgres
                                                                    └── /p/{projectId}/*  ──▶ target website
 ```
 
@@ -22,12 +22,13 @@ Documentation: [`docs/functional-spec.md`](./docs/functional-spec.md) – what t
 - Replies and a status: flat threads under each comment; a project manager approves, rejects or reopens; decided comments are hidden from the review screen until asked for; the export selects by status and defaults to approved only
 - Review screen: site in an iframe, hover highlight, `+` button, comment anchored to the element, right-hand sidebar (all / mine), in-frame navigation with path bar, back / forward / reload
 - Comments survive redeploys: three anchors per comment (CSS selector → XPath → text snippet), "element not found" fallback – the text never disappears
-- Single Docker image, SQLite on a volume, migrations run at start
+- Single Docker image, Postgres, migrations run at start
 
 ## Local development (no oauth2-proxy)
 
 ```bash
 npm install                 # or scripts/npm-ci.sh – through the Shieldoo Gate when SGW_TOKEN is set
+docker compose up -d postgres   # Postgres 17 on localhost:5433
 cp .env.example .env        # DEV_USER=you@example.com:admin, ALLOW_PRIVATE_TARGETS=true …
 npm run dev                 # http://localhost:4321
 ```
@@ -37,7 +38,7 @@ npm run dev                 # http://localhost:4321
 Other scripts:
 
 ```bash
-npm test                    # vitest – proxy rewriting, auth/role mapping, URL validation
+npm test                    # vitest, no database server needed – proxy rewriting, auth/role mapping, URL validation
 npm run build && npm start  # production build, served by node dist/server/entry.mjs
 npm run db:generate         # new Drizzle migration after editing src/lib/db/schema.ts
 docker compose up --build   # same thing in Docker, still without auth (see docker-compose.yml)
@@ -47,7 +48,7 @@ docker compose up --build   # same thing in Docker, still without auth (see dock
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DATABASE_PATH` | `./data/reviewer.db` (`/data/reviewer.db` in Docker) | SQLite file; parent dir is created |
+| `DATABASE_URL` | – (required) | Postgres connection, `postgres://user:password@host:5432/database`. The role must be able to create tables: migrations run at start. Without a reachable database the app exits, and the container restart policy tries again |
 | `SITES_DIR` | `./data/sites` (`/data/sites` in Docker) | Uploaded sites, one folder per project id |
 | `DEFAULT_LOCALE` | `en` | Language of the review screen (`cs` or `en`) when the browser's `Accept-Language` names none of `cs`, `sk`, `en`. Only the review screen and the pages shown in its frame are translated |
 | `PUBLIC_ORIGIN` | derived from `X-Forwarded-Proto/Host` | Public origin of Reviewer, e.g. `https://reviewer.example.com`. Used for absolute links inside proxied pages – set it in production |
@@ -61,22 +62,22 @@ docker compose up --build   # same thing in Docker, still without auth (see dock
 ## Deployment
 
 [`deploy/docker-compose.yaml`](./deploy/docker-compose.yaml) is a complete, self-contained stack:
-Traefik (TLS via Let's Encrypt) → oauth2-proxy (Entra ID, sessions in Redis) → reviewer → SQLite on a
-volume. Nothing in it is tied to a particular environment – all site-specific values live in
+Traefik (TLS via Let's Encrypt) → oauth2-proxy (Entra ID, sessions in Redis) → reviewer → Postgres.
+Nothing in it is tied to a particular environment – all site-specific values live in
 `deploy/.env`.
 
 1. **Entra ID app registration** (see below) → tenant id, client id, client secret, redirect URI
    `https://<your-host>/oauth2/callback`.
 2. `cp deploy/.env.example deploy/.env && chmod 600 deploy/.env`, then fill in the host, the ACME
-   contact e-mail, the Entra credentials and a cookie secret.
+   contact e-mail, the Entra credentials, a cookie secret and a database password.
 3. Point DNS for that host at the server and make sure ports 80 and 443 are free.
 4. `docker compose -f deploy/docker-compose.yaml up -d` – the image is pulled from GHCR, which is
    public, so no registry login is needed.
 5. Sign in. Verify what the proxy sees at `https://<your-host>/oauth2/userinfo` – `groups` should
    list your app roles.
 
-Already running Traefik and Redis? Take only the `oauth2-reviewer` and `reviewer` services from the
-file, drop `traefik`/`redis` from their `depends_on` and point
+Already running Traefik and Redis? Take only the `oauth2-reviewer`, `reviewer` and `postgres` services
+from the file, drop `traefik`/`redis` from their `depends_on` and point
 `OAUTH2_PROXY_REDIS_CONNECTION_URL` at your Redis.
 
 ### Scripts: Azure VM, Entra ID, roll-out, backup
@@ -102,7 +103,7 @@ deploy/azure/invite-guest.sh someone@partner.example   # B2B guest (or a tenant 
   `registry.npmjs.org`, not through the Shieldoo Gate.
   `LOCAL_IMAGE=<image>` ships an image built on your machine over SSH instead (`docker save` →
   `docker load`), so a build made through the gate reaches the host without a registry.
-- `backup.sh` saves the `reviewer-data` volume (database + uploaded sites) to a local `tar.gz`;
+- `backup.sh` saves a database dump and the `reviewer-data` volume (uploaded sites) to a local `tar.gz`;
   `backup.sh restore <file>` puts it back. Moving to another host = deploy there, restore, repoint DNS.
 
 ### Releases
@@ -118,7 +119,7 @@ The tag `v0.1.0` publishes `ghcr.io/cloudfieldcz/reviewer:0.1.0` and `:latest`, 
 step runs after the image build, so a release never points at an image that failed to publish. To roll a
 deployment forward, pull and recreate: `docker compose pull reviewer && docker compose up -d reviewer`.
 
-The app listens only on the internal Docker network and rejects requests without the identity headers (`401`), so it cannot be used without going through oauth2-proxy. Backup = copy `/data/reviewer.db` from the `reviewer-data` volume.
+The app listens only on the internal Docker network and rejects requests without the identity headers (`401`), so it cannot be used without going through oauth2-proxy. Backup = `deploy/backup.sh`, or `pg_dump` plus a copy of the `reviewer-data` volume (uploaded sites).
 
 ### Dependency proxy and vulnerability scanning (optional)
 
@@ -232,7 +233,7 @@ DELETE /api/replies/:id                          own, or admin / project owner
 src/
   middleware.ts            identity headers → locals.user (401/403)
   lib/auth.ts              role mapping (X-Forwarded-Groups, ADMIN_EMAILS, DEFAULT_ROLE, DEV_USER)
-  lib/db/                  Drizzle schema + SQLite connection + migrations (drizzle/)
+  lib/db/                  Drizzle schema + Postgres pool + migrations (drizzle/)
   lib/access.ts            project access level (admin / owner / reviewer), owner CRUD
   lib/projects.ts, comments.ts, replies.ts, export.ts, url.ts (SSRF guard)
   lib/proxy/               fetch.ts (undici, limits) · rewrite.ts (cheerio) · inject.ts · handler.ts
@@ -242,7 +243,7 @@ src/
   pages/                   index (projects) · review/[id] · projects/[id]/manage · admin/users · p/[id]/[...path] · api/*
 tests/                     vitest: proxy rewriting, auth, URL validation, project counts, access levels and owners,
                            comment / reply / status permissions, the PATCH dispatch, export rendering and filter
-deploy/                    full compose stack (Traefik + oauth2-proxy + Redis) + env example
+deploy/                    full compose stack (Traefik + oauth2-proxy + Redis + Postgres) + env example
 ```
 
 ## License
